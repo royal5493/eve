@@ -8,6 +8,7 @@ import {
   stepCatalog,
   stepDraft,
 } from "#definitions/harness/stack.js";
+import { workingTaskIds } from "#execution/core/background-tasks.js";
 import {
   DefaultModelRetryLayer,
   type ModelRetryDefinition,
@@ -93,7 +94,7 @@ export async function runNextStage(
       },
     ];
   });
-  const workingTasks = runtime.hostPorts.backgroundTasks.workingTaskIds(store.session());
+  const workingTasks = workingTaskIds(store.session());
   const currentState = store.view().turn.next ?? {
     continuations: {},
     steps: 0,
