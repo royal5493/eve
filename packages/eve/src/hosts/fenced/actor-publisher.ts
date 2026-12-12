@@ -20,12 +20,14 @@ export function createActorPublisher({
   now,
   onEvent,
   log,
+  openOnModelStart,
   progress,
 }: {
   readonly sessionId: string;
   readonly now: () => number;
   readonly onEvent: FencedActorConfig["onEvent"];
   readonly log: Logger;
+  readonly openOnModelStart?: boolean;
   readonly progress?: {
     readonly kind: "ephemeral" | "stored";
     emit(event: Progress): Promise<void> | void;
@@ -53,7 +55,7 @@ export function createActorPublisher({
     if (open === undefined) return;
     opening = setTimeout(() => {
       opening = undefined;
-      if (!buffered.at(-1)?.progress) return;
+      if (!hasFacts || (!openOnModelStart && !buffered.at(-1)?.progress)) return;
       open().catch((error) => log.warn("an opening checkpoint failed", { error, sessionId }));
     }, 0);
   };
@@ -67,6 +69,9 @@ export function createActorPublisher({
       if (!("type" in publication)) {
         hasFacts = true;
         buffered.push({ publication, messages, at: now(), progress: false });
+        if (openOnModelStart && publication.some((fact) => fact.type === "model.started")) {
+          openSoon();
+        }
         return;
       }
       const entry = { publication, messages, progress: true } as const;

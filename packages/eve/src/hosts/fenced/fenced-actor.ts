@@ -6,6 +6,7 @@ import type { HostPorts } from "#context/core-host.js";
 import { createActorSliceDriver, type ActorSliceCommit } from "#hosts/fenced/actor-slice-driver.js";
 import { createActorPublisher } from "#hosts/fenced/actor-publisher.js";
 import type {
+  ControlDelivery,
   HarnessStepInput,
   HarnessToolMap,
   KernelConfig,
@@ -115,6 +116,7 @@ export interface FencedActorConfig {
     messages?: readonly ModelMessage[],
     context?: { readonly beforeView: SessionView },
   ) => Promise<void> | void;
+  readonly openOnModelStart?: boolean;
 }
 
 export interface ActorDeliverResult {
@@ -154,12 +156,12 @@ export interface FencedActorRuntime {
     sessionId: string,
     options?: { readonly turnId?: string | null; readonly onMatch?: () => void },
   ): Promise<ActorDeliverResult | undefined>;
-  clear(sessionId: string): Promise<ActorDeliverResult>;
+  clear(sessionId: string, delivery?: ControlDelivery): Promise<ActorDeliverResult>;
   compact(
     sessionId: string,
-    options?: { readonly abortSignal?: AbortSignal },
+    options?: { readonly abortSignal?: AbortSignal; readonly delivery?: ControlDelivery },
   ): Promise<ActorDeliverResult>;
-  end(sessionId: string, reason?: string): Promise<ActorDeliverResult>;
+  end(sessionId: string, reason?: string, delivery?: ControlDelivery): Promise<ActorDeliverResult>;
   scanDueAlarms(at?: number): Promise<readonly string[]>;
   getRecord(sessionId: string): Promise<SessionRecord | undefined>;
 }
@@ -520,6 +522,7 @@ export function createFencedActorRuntime(config: FencedActorConfig): FencedActor
       now,
       onEvent: config.onEvent,
       log,
+      openOnModelStart: config.openOnModelStart,
       progress:
         config.lines !== undefined || config.channelHost?.dispatchProgress !== undefined
           ? {
@@ -835,8 +838,19 @@ export function createFencedActorRuntime(config: FencedActorConfig): FencedActor
 
   return {
     cancel: controls.cancel,
-    clear: (sessionId) => controls.runControl(sessionId, "clear"),
-    compact: (sessionId, options) => controls.runControl(sessionId, "compact", options),
+    clear: (sessionId, delivery) =>
+      controls.runControl(
+        sessionId,
+        delivery === undefined ? "clear" : { delivery, kind: "clear" },
+      ),
+    compact: (sessionId, options) =>
+      controls.runControl(
+        sessionId,
+        options?.delivery === undefined
+          ? "compact"
+          : { delivery: options.delivery, kind: "compact" },
+        options,
+      ),
 
     deliver: (sessionId, input, options) =>
       claimed(sessionId, async (local) => {
@@ -894,7 +908,8 @@ export function createFencedActorRuntime(config: FencedActorConfig): FencedActor
         return await outcome.catch(attachDeliveryIdOnError(deliveryId));
       }),
 
-    end: (sessionId, reason) => controls.runControl(sessionId, { kind: "end", reason }),
+    end: (sessionId, reason, delivery) =>
+      controls.runControl(sessionId, { kind: "end", reason, delivery }),
     getRecord: readRecord,
 
     scanDueAlarms: (at = now()) =>
