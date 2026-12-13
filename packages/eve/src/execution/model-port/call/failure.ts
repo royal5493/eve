@@ -23,8 +23,25 @@ import {
 
 const log = createLogger("harness.tool-loop");
 
+const ERROR_CLASS_NAME_PATTERN = /^[A-Za-z_]\w{0,63}$/;
+
+function errorClassName(error: unknown): string | undefined {
+  let name: unknown;
+  try {
+    name = (error as { name?: unknown })?.name;
+  } catch {
+    return undefined;
+  }
+  return typeof name === "string" && ERROR_CLASS_NAME_PATTERN.test(name) ? name : undefined;
+}
+
 export function modelCallErrorInfo(error: unknown): ErrorInfo {
-  return { code: "MODEL_CALL_FAILED", message: describeModelCallError(error).message };
+  const name = errorClassName(error);
+  return {
+    ...(name !== undefined && { name }),
+    code: "MODEL_CALL_FAILED",
+    message: describeModelCallError(error).message,
+  };
 }
 
 export async function reportModelCallFailure(

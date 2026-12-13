@@ -27,7 +27,7 @@ import { decidingAnswer, responderOf } from "#protocol/session-projection/ui-sel
 import { callRun, runTurn } from "#protocol/session-projection/selectors.js";
 import { copyView, foldReceivedEvent } from "#protocol/session-projection/fold.js";
 import type { InteractionRow, SessionView } from "#protocol/session-projection/tables.js";
-import type { Cause } from "#protocol/session-events/envelope.js";
+import type { Cause, ErrorInfo } from "#protocol/session-events/envelope.js";
 import { instrumentationPrincipal } from "#instrumentation/principal-summary.js";
 import type { HandleEventFn } from "#harness/types.js";
 import { isTurnCancellation } from "#harness/turn-cancellation.js";
@@ -247,7 +247,7 @@ function instrumentationEventsOf(
       if (scope === undefined) return [];
       return [
         {
-          error: new Error(event.data.error.message),
+          error: errorFromInfo(event.data.error),
           errorCode: event.data.error.code,
           idempotencyKey: attemptIdempotencyKey(scope),
           scope,
@@ -266,7 +266,7 @@ function instrumentationEventsOf(
         line.view?.turns[scope.turnId]?.outcome === "cancelled";
       return [
         {
-          error: error === undefined ? undefined : new Error(error.message),
+          error: error === undefined ? undefined : errorFromInfo(error),
           errorCode: error?.code ?? interruptedTurnErrorCode(line, scope.turnId, outcome),
           idempotencyKey,
           scope,
@@ -440,6 +440,12 @@ function interruptedTurnErrorCode(
   if (outcome !== "interrupted" || turnId === undefined) return undefined;
   const turn = line.view?.turns[turnId];
   return turn?.outcome === "failed" ? turn.error?.code : undefined;
+}
+
+function errorFromInfo(info: ErrorInfo): Error {
+  const err = new Error(info.message);
+  if (info.name) err.name = info.name;
+  return err;
 }
 
 function turnSequence(turnId: string): number {

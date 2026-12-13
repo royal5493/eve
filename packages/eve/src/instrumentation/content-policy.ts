@@ -84,7 +84,9 @@ export function withInstrumentationDecision(
         : Object.freeze({ ...event, error: undefined, output: undefined });
     case "model.call.settled":
       if (event.outcome === "failed")
-        return decision.recordOutputs ? event : Object.freeze({ ...event, error: undefined });
+        return decision.recordOutputs
+          ? event
+          : Object.freeze({ ...event, error: redactedErrorClass(event.error) });
       return decision.recordOutputs
         ? event
         : Object.freeze({
@@ -101,12 +103,31 @@ export function withInstrumentationDecision(
       return decision.recordInputs ? event : Object.freeze({ ...event, outputRecords: undefined });
     case "model.retried":
     case "model.settled":
+      return decision.recordOutputs
+        ? event
+        : Object.freeze({ ...event, error: redactedErrorClass(event.error) });
     case "session.ended":
     case "turn.settled":
       return decision.recordOutputs ? event : Object.freeze({ ...event, error: undefined });
     default:
       return event;
   }
+}
+
+const ERROR_CLASS_NAME_PATTERN = /^[A-Za-z_]\w{0,63}$/;
+
+function redactedErrorClass(error: unknown): Error | undefined {
+  let name: unknown;
+  try {
+    name = (error as { name?: unknown })?.name;
+  } catch {
+    return undefined;
+  }
+  if (typeof name !== "string" || !ERROR_CLASS_NAME_PATTERN.test(name)) return undefined;
+  const redacted = new Error();
+  redacted.name = name;
+  redacted.stack = undefined;
+  return redacted;
 }
 
 export function structuralProviderMetadata(

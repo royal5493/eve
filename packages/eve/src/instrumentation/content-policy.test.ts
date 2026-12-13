@@ -96,4 +96,64 @@ describe("instrumentationEventForTraceDecision", () => {
       instrumentationEventForTraceDecision(event, { action: "drop" }, contentContext("public")),
     ).toMatchObject({ input: undefined });
   });
+
+  it("preserves sanitized error class names while redacting messages when recordOutputs is false", () => {
+    const apiErr = new Error("secret model response body");
+    apiErr.name = "APICallError";
+    const decision = { action: "record", recordInputs: false, recordOutputs: false } as const;
+
+    const callSettled = instrumentationEventForTraceDecision(
+      {
+        error: apiErr,
+        idempotencyKey: "model:1",
+        model: { modelId: "test", provider: "test" },
+        outcome: "failed",
+        scope: event.scope,
+        type: "model.call.settled",
+      },
+      decision,
+      contentContext("public"),
+    );
+    expect(callSettled.type).toBe("model.call.settled");
+    if (callSettled.type === "model.call.settled" && callSettled.outcome === "failed") {
+      expect(callSettled.error).toBeInstanceOf(Error);
+      expect((callSettled.error as Error).name).toBe("APICallError");
+      expect((callSettled.error as Error).message).toBe("");
+      expect((callSettled.error as Error).stack).toBeUndefined();
+    }
+
+    const retried = instrumentationEventForTraceDecision(
+      {
+        error: apiErr,
+        errorCode: "MODEL_CALL_FAILED",
+        idempotencyKey: "attempt:1",
+        scope: event.scope,
+        type: "model.retried",
+      },
+      decision,
+      contentContext("public"),
+    );
+    if (retried.type === "model.retried") {
+      expect((retried.error as Error).name).toBe("APICallError");
+      expect((retried.error as Error).message).toBe("");
+    }
+
+    const unsafeErr = new Error("secret");
+    unsafeErr.name = "invalid name with spaces / secret";
+    const settledUnsafe = instrumentationEventForTraceDecision(
+      {
+        error: unsafeErr,
+        errorCode: "MODEL_CALL_FAILED",
+        idempotencyKey: "attempt:2",
+        outcome: "failed",
+        scope: event.scope,
+        type: "model.settled",
+      },
+      decision,
+      contentContext("public"),
+    );
+    if (settledUnsafe.type === "model.settled") {
+      expect(settledUnsafe.error).toBeUndefined();
+    }
+  });
 });
