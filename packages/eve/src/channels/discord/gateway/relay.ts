@@ -1,4 +1,5 @@
 import { createLogger } from "#context/logging.js";
+import { joinEveRoutePath } from "#shared/eve-route-path.js";
 import { type OutboundAuthFn, vercelOidc } from "#shared/outbound-auth.js";
 import {
   resolveDiscordBotToken,
@@ -71,7 +72,7 @@ export interface DiscordGatewayRelayOptions {
 export async function runDiscordGatewayRelay(
   options: DiscordGatewayRelayOptions = {},
 ): Promise<void> {
-  const target = new URL(options.route ?? "/eve/v1/discord/gateway", resolveBaseUrl(options.url));
+  const target = resolveRelayTargetUrl(options.url, options.route ?? "/eve/v1/discord/gateway");
   const shutdown = options.signal === undefined ? listenForShutdown() : undefined;
   const signal = options.signal ?? shutdown!.signal;
   const forwarder = createForwarder({
@@ -98,6 +99,15 @@ export async function runDiscordGatewayRelay(
     shutdown?.dispose();
     await forwarder.drain(SHUTDOWN_DRAIN_MS);
   }
+}
+
+export function resolveRelayTargetUrl(url: string | URL | undefined, routePath: string): URL {
+  const target = resolveBaseUrl(url);
+  const parsedRoute = new URL(routePath, "http://eve.local");
+  target.pathname = joinEveRoutePath(target.pathname, parsedRoute.pathname);
+  target.search = parsedRoute.search;
+  target.hash = parsedRoute.hash;
+  return target;
 }
 
 function resolveBaseUrl(url: string | URL | undefined): URL {

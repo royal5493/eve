@@ -1,4 +1,6 @@
+import { publicRoutePath } from "#channel/public-route-path.js";
 import { createLogger } from "#context/logging.js";
+import { joinEveRoutePath } from "#shared/eve-route-path.js";
 import type { TwilioChannelConfig } from "#channels/twilio/twilioChannel.js";
 import { verifyTwilioRequest } from "#channels/twilio/verify.js";
 
@@ -48,14 +50,17 @@ export async function buildTwilioActionUrl(
     typeof config.publicBaseUrl === "function"
       ? await config.publicBaseUrl(request)
       : config.publicBaseUrl;
-  if (base) return new URL(route, ensureTrailingSlash(base)).toString();
+  if (base) {
+    const parsedRoute = new URL(route, "http://eve.local");
+    const url = new URL(base);
+    url.pathname = joinEveRoutePath(url.pathname, parsedRoute.pathname);
+    url.search = parsedRoute.search;
+    url.hash = parsedRoute.hash;
+    return url.toString();
+  }
 
   const url = new URL(request.url);
-  url.pathname = route;
+  url.pathname = publicRoutePath(route);
   url.search = "";
   return url.toString();
-}
-
-function ensureTrailingSlash(value: string): string {
-  return value.endsWith("/") ? value : `${value}/`;
 }
